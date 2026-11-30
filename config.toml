@@ -1,0 +1,107 @@
+# Settings of main.py (and run_all.sh). Another file: CONFIG=path/to.toml uv run python main.py.
+# The experimental design (feature and centrality columns, conditions, contrasts) stays in main.py.
+# Environment variables TIME_PERIOD, FEATURE_SET, FORCE_STEPS ("a,b" or "") and WORK_ROOT
+# override the [run] values; run_all.sh uses them to switch between the main and robustness runs.
+
+[run]
+time_period = "1w"         # "1w" (main) or "1mo" (robustness)
+feature_set = "metadata"   # "metadata" (main), "text", "mi" or "activity" (no reply-based user features)
+network = "reply"          # "reply" (main) or "shared_thread" (robustness: same thread, same week)
+target_lead = 0            # 0: same week's toxicity (main); 1: next week's (forecast, _lag1 outputs)
+target_score = "toxic_bert"  # message score: "toxic_bert" (main), "gajo" (robustness: Gajo et al. 2023 hate classifier) or "extremist_eleven" (the eleven traits, run_all.sh step 7c)
+output_root = "output"  # outputs (runs, models, tables, figures, logs), relative to work_root
+# Steps rerun even when up to date (code changes are not detected); dependants follow.
+# "experiments" retrains every run. Empty it again after a forced run, or every run starts over.
+# (Last forced: network + features for the 2026-11-10 code fixes, run 2026-11-11, commit 4f753e3.)
+force_steps = []
+run_experiments = true
+work_root = "."            # where data/ and output/ live, relative to the repository
+
+[language]
+# A post is non-English only if fastText is >= min_confidence sure AND it has >= min_words words;
+# shorter / less certain "foreign" posts are mostly English slang.
+min_confidence = 0.9
+min_words = 4
+
+[bert]
+model = "unitary/toxic-bert"
+text_batch_rows = 1_000_000  # rows of text in memory at once (language, BERT)
+batch_size = 100_000         # unique texts tokenized at once
+
+[targets]
+fuzzy_sets = 5                 # main K (search, descriptives, robustness runs)
+fuzzy_set_counts = [3, 5, 7]   # K's of the main weekly analysis; the robustness runs use the main K
+# A user-week is modelled only with at least this many scored messages; users below it stay in
+# the graph as neighbours.
+min_messages_per_week = 5
+# Sensitivity runs with other thresholds (run_all.sh; _nmin<N> outputs, rows of robustness.tex)
+min_messages_sensitivity = [2, 20]
+
+[split]
+train_ratio = 0.7
+val_ratio = 0.15
+
+[training]
+seeds = [0, 1, 2, 3, 4]   # every condition is trained once per seed; tables report mean (SD)
+epochs = 500
+patience = 15
+batch_size = 4
+weight_decay = 1e-5
+feature_lags = [0]        # 0 = association (same week)
+recreate_datasets = true
+# GAT defaults; the search's selection overrides them
+hidden_channels = 64
+attention_heads = 4
+dropout = 0.3
+lr = 1e-3
+
+[hgbt]  # defaults; the search's selection overrides them
+max_iter = 1000
+learning_rate = 0.05
+
+# Hyperparameter search (src/tuning.py): every grid point trained once (seed) on the main K,
+# selected on the validation loss. Only the main weekly analysis searches; all seeds, K's and
+# the robustness runs use its selection. The first, narrower grid selected values on its edges
+# (learning rate 0.05, 63 leaves, 20 rows per leaf, L2 1, dropout 0.1 / 0.3), so this one
+# extends past them.
+[tuning]
+seed = 0
+
+[tuning.grids.HGBT]
+learning_rate = [0.02, 0.05, 0.1]
+max_leaf_nodes = [31, 63, 127, 255]
+min_samples_leaf = [5, 20, 50]
+l2_regularization = [0.0, 1.0, 10.0]
+
+[tuning.grids.GAT]
+hidden_channels = [32, 64, 128]
+attention_heads = [2, 4]
+dropout = [0.1, 0.3, 0.5]
+lr = [1e-3, 3e-3]
+
+# No-graph control (added after the first full run); the GAT grid without attention heads
+[tuning.grids.MLP]
+hidden_channels = [32, 64, 128]
+dropout = [0.1, 0.3, 0.5]
+lr = [1e-3, 3e-3]
+
+[tuning.grids.GAT-edge]
+hidden_channels = [32, 64, 128]
+attention_heads = [2, 4]
+dropout = [0.1, 0.3, 0.5]
+lr = [1e-3, 3e-3]
+
+[mutual_information]  # permutation test on the training weeks (src/feature_selection.py)
+n_permutations = 99
+alpha = 0.05
+n_neighbors = 3
+max_rows = 50_000
+seed = 0
+
+[tests]
+# Equivalence bound of the contrasts on the skill score 1 - RPS_B / RPS_A (the share of the simpler
+# model's error the richer one removes): 0.02, set before the analysis as Cohen's (1988) small effect
+equivalence_bound = 0.02
+# Draws of the two-way cluster bootstrap. The smallest p it can give is 1 / (draws + 1) per tail, times 14
+# after Holm: 30000 lets the floor fall below 0.001 (2000 floored the p at 0.014, the TOST at 0.007)
+n_bootstrap = 30000

@@ -1,0 +1,24 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Data, models and pipeline outputs (large, and derived from the private scrape).
+# Only the folder skeleton (.gitkeep) and data/README.md are tracked.
+data/**
+!data/**/
+!data/**/.gitkeep
+!data/README.md
+output/
+*.parquet
+*.pt
+*.bin
+
+# Report (copy of the thesis' LaTeX folder, see REPORT_DIR in run_all.sh)
+incels_report/
